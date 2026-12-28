@@ -67,9 +67,9 @@ textarea{min-height:92px;resize:none;display:block}
 .note{background:var(--mid);border-radius:6px;padding:12px 14px;display:grid;gap:8px}
 @media(prefers-reduced-motion:reduce){.pop{animation:none}}
 </style></head><body><div id="app"></div>
-<script src="config.js?v=2"></script>
-<script src="engine.js?v=2"></script>
-<script src="net.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="net.js?v=3"></script>
 <script>
 {
 // ---------- Малюнки
@@ -102,22 +102,22 @@ const NET=!window.claude&&/^https?:$/.test(location.protocol);
 
 // ---------- Стан екрана. R і PS: кімната й гравці як у базі, V: обчислений стан
 let R=null,PS=[],V=null,mode=null,db=null,me='',code='',off=null,synced=false,grace=0;
-let dead=0,key='',draft='',picked=null,rej=0,gate=true,slot='',err='',busy=false,menu=false,stage='home',names=mem.get('names')||['','','',''];
+let dead=0,key='',draft='',picked=null,gate=true,slot='',err='',busy=false,menu=false,stage='home',names=mem.get('names')||['','','',''];
 let joinCode=(location.hash.match(/^#([A-Z]{4})$/)||[])[1]||'';
 const who=()=>mode=='one'?V.players.find(p=>V.missing.includes(p.id))?.id:me;
 const myDoc=()=>PS.find(p=>p.id==me);
 function update(){
   V=Engine.compute(R,PS);const s=[V.g,V.id,V.phase,mode=='one'?who():''].join('|');
-  if(s!=slot){slot=s;draft='';picked=null;rej=0;gate=true;
+  if(s!=slot){slot=s;draft='';picked=null;gate=true;
     if(mode=='net'&&(V.phase=='write'||V.phase=='vote')){const k=code+s,d=mem.get('dl');dead=d?.k==k?d.t:Date.now()+V.secs*1000;mem.set('dl',{k,t:dead})}
-    if(V.phase=='write'){const used=mem.get('used2')||[];if(!used.includes(V.qi))mem.set('used2',[...used,V.qi].slice(-(Q.length-15)))}}
+    if(V.phase=='write'){const used=mem.get('used3')||[];if(!used.includes(V.qi))mem.set('used3',[...used,V.qi].slice(-(Q.length-15)))}}
   render()}
 // Записати хід: на телефоні лише у свій документ, на спільному пристрої в локальну копію
 function put(k,v,id=me){
   const p=PS.find(p=>p.id==id);if(!p)return;
   const m={...(p.acts?.g==V.g?p.acts.m:{}),[k]:v},acts={g:V.g,m};p.acts=acts;
   if(mode=='one')saveOne();else db.put(code,{acts}).catch(lost);update()}
-const saveOne=()=>mem.set('one2',{R,PS});
+const saveOne=()=>mem.set('one3',{R,PS});
 const lost=()=>{err="Немає зв'язку з кімнатою. Перевір інтернет і онови сторінку.";render()};
 
 // ---------- Кімната
@@ -127,7 +127,7 @@ async function enter(c,back){
   busy=true;err='';render();
   try{db=await Net.connect();me=db.uid;const room=await db.get(c);if(!room){mem.set('room',null);joinCode='';history.replaceState(null,'',location.pathname+location.search);throw Error('none')}
     const old=await db.me(c);if(back&&!old)throw Error('none');
-    const patch={name:back?old.name:mem.get('name'),left:false,ver:VERSION,used:mem.get('used2')||[]};if(!old)patch.joinedAt=Date.now();
+    const patch={name:back?old.name:mem.get('name'),left:false,ver:VERSION,used:mem.get('used3')||[]};if(!old)patch.joinedAt=Date.now();
     if((room.out||[]).includes(me))await db.change(c,r=>({out:(r.out||[]).filter(i=>i!=me)}));
     db.put(c,patch).catch(lost);code=c;mode='net';mem.set('room',c);history.replaceState(null,'',location.pathname+location.search+'#'+c);busy=false;key='';watch();wake()
   }catch(e){busy=false;mode=null;code='';
@@ -137,7 +137,7 @@ async function createRoom(){
   try{db=await Net.connect();for(let i=0;;i++){const c=Array.from({length:4},()=>ABC[rnd(ABC.length)]).join('');
       try{await db.create(c,{ver:VERSION,host:db.uid,secs:60,total:10,out:[],game:null,createdAt:Date.now()});return enter(c)}catch(e){if(e.message!='taken'||i>4)throw e}}
   }catch(e){busy=false;err=e.code=='permission-denied'?'База ще не пускає цю гру: треба оновити правила Firestore.':e.message=='lib'?'Не вдалося завантажити гру. Перевір інтернет.':"Не вдалося створити кімнату. Перевір інтернет або зіграйте на одному телефоні.";key='';render()}}
-function leave(){if(mode=='net'){db.put(code,{left:true}).catch(()=>{});off?.();off=null;mem.set('room',null)}else mem.set('one2',null);
+function leave(){if(mode=='net'){db.put(code,{left:true}).catch(()=>{});off?.();off=null;mem.set('room',null)}else mem.set('one3',null);
   mode=R=V=null;PS=[];code=joinCode='';slot=key='';menu=false;err='';stage='home';history.replaceState(null,'',location.pathname+location.search);render()}
 const change=fn=>mode=='one'||!code?(R={...R,...fn(R)},update()):db.change(code,fn).catch(lost);
 const startGame=()=>{const n=R.game?.n||0,seed=newSeed(),ps=PS;return change(r=>(r.game?.n||0)==n?{game:Engine.newGame(r,ps,seed)}:null)};
@@ -150,9 +150,10 @@ const stale=()=>{const o=old();return newest()>VERSION?'<div class="note">У т�
 const board=()=>[...V.players].sort((a,b)=>b.score-a.score).map((p,i,a)=>`<div class="who ${V.phase=='final'&&p.score==a[0].score?'win':''}">${pic(p.ch)}${esc(p.name)}${V.phase=='reveal'&&V.gain[p.id]?`<em>+${V.gain[p.id]}</em>`:''}<span class="num" aria-label="${pts(p.score)}">${p.score}</span></div>`).join('');
 const chips=(n,k,o)=>`<div><b>${n}</b><div class="chips">${o.map(([x,t])=>`<button class="${x==R[k]?'':'alt'}" data-set="${k}" data-v="${x}" aria-pressed="${x==R[k]}">${t}</button>`).join('')}</div></div>`;
 const settings=()=>chips('Час на вигадку','secs',[[45,'45 с'],[60,'60 с'],[90,'90 с']])+chips('Довжина гри','total',[6,10,15].map(c=>[c,pl(c,'питання','питання','питань')]));
-const cards=id=>V.opts.map((c,i)=>{const own=c.by.includes(id);return`<button class="card" data-a="sel" data-i="${i}" ${own?'disabled':'aria-pressed="false"'}>${esc(c.text)}${own?'<small>Це твоя вигадка</small>':''}</button>`}).join('')+'<button data-a="vote" id="vote" disabled>Оце правда</button>';
+const knew=id=>V.opts?.some(c=>c.t&&c.by.includes(id));
+const cards=id=>knew(id)?`<p class="mid"><b>Ти знаєш правду! Маєш 2 бали.</b></p><p class="mid">Не видавай себе: погортай варіанти й натисни кнопку.</p>`+V.opts.map(c=>`<div class="card">${esc(c.text)}${c.t?'<small>Це правда</small>':''}</div>`).join('')+'<button data-a="fake" id="vote">Вдати, що обираю</button>':V.opts.map((c,i)=>{const own=c.by.includes(id);return`<button class="card" data-a="sel" data-i="${i}" ${own?'disabled':'aria-pressed="false"'}>${esc(c.text)}${own?'<small>Це твоя вигадка</small>':''}</button>`}).join('')+'<button data-a="vote" id="vote" disabled>Оце правда</button>';
 const tag=id=>{const p=V.players.find(p=>p.id==id);return p?`${pic(p.ch)}${esc(p.name)}`:''};
-const writer=()=>(rej?'<p class="err" role="alert">Ого, це і є правда! Нікому не кажи й вигадай брехню.</p>':'')+`<textarea id="ans" maxlength="80" placeholder="Збреши так, щоб повірили" aria-label="Твоя вигадка">${esc(draft)}</textarea><button data-a="ans">Готово</button>`;
+const writer=()=>`<textarea id="ans" maxlength="80" placeholder="Збреши так, щоб повірили. Або напиши правду, якщо знаєш" aria-label="Твоя відповідь">${esc(draft)}</textarea><button data-a="ans">Готово</button>`;
 const END='<button class="link" data-a="ask">Завершити гру</button>';
 
 function screen(){
@@ -163,7 +164,7 @@ function screen(){
       (joinCode?`<button data-a="join" ${busy?'disabled':''}>${busy?'Заходжу…':'Зайти в кімнату '+joinCode}</button><button class="link" data-a="nojoin">Створити свою кімнату</button>`:
       `<button data-a="host" ${busy?'disabled':''}>${busy?'Хвилинку…':'Грати на окремих телефонах'}</button><button class="alt" data-a="names">Грати на одному телефоні</button><div class="row"><input id="code" maxlength="4" placeholder="Код кімнати" aria-label="Код кімнати" autocapitalize="characters" autocomplete="off"><button class="alt" data-a="code">Увійти</button></div>`):
       '<button data-a="names">Грати на одному телефоні</button>')+
-      `<h3>Як грати</h3><p class="how">На екрані питання про наші шоу, зірок, історію чи меми. Кожен таємно вигадує фальшиву відповідь, а потім усі шукають серед них справжню.</p><p class="how">За вгадану правду 2 бали, а за кожного, хто повірив у твою брехню, ще 1.</p>`,{big:1})]}
+      `<h3>Як грати</h3><p class="how">На екрані питання про зірок, кіно, тварин, дивні події чи наші меми. Кожен таємно вигадує фальшиву відповідь, а потім усі шукають серед них справжню.</p><p class="how">За вгадану правду 2 бали, а за кожного, хто повірив у твою брехню, ще 1. Знаєш відповідь? Напиши її й одразу матимеш 2 бали.</p>`,{big:1})]}
   if(!V)return['wait'+err+menu,()=>head('<h1 class="mid">Ловимо сигнал…</h1>','<p class="mid">Заходимо в кімнату.</p>')];
   const v=V,one=mode=='one',W=who(),k=[v.g,v.phase,v.id,err,menu,newest(),old().length].join('|'),label=`Питання ${v.round+1} з ${v.total}`,quest=`<h2 class="mid">${esc(v.q)}</h2>`;
   if(v.phase!='lobby'&&!one&&!v.players.some(p=>p.id==me))return['out'+k,()=>head('<h1 class="mid">Гра вже йде</h1>',`<p class="mid">${v.phase=='final'?'Гра щойно закінчилася. Наступну можна почати разом.':'Ти в кімнаті й потрапиш у наступну гру.'}</p>${v.phase=='final'?'<button data-a="start">Почати нову гру</button>':''}`)];
@@ -174,15 +175,15 @@ function screen(){
         (out?`<p class="note">${(R.out||[]).includes(me)?'Тебе прибрали з кімнати.':'Усі шість місць зайняті.'}${(R.out||[]).includes(me)?'<button class="alt" data-a="again">Повернутися</button>':''}</p>`:'')+
         `<h3>Гравців: ${n}</h3>`+v.players.map(p=>`<div class="who">${pic(p.ch)}${esc(p.name)}${R.host==me&&p.id!=me?`<button class="link" style="margin-left:auto" data-a="kick" data-i="${esc(p.id)}">Прибрати</button>`:''}</div>`).join('')+settings()+
         `<button data-a="start" ${n<3||out?'disabled':''}>${n<3?'Треба щонайменше троє':'Усі тут, починаємо'}</button>`)}]}
-  const swap=v.canSwap&&v.phase=='write'?'<button class="link" data-a="swap">Хтось знає відповідь? Інше питання</button>':'';
+  const swap=v.canSwap&&v.phase=='write'?'<button class="link" data-a="swap">Інше питання</button>':'';
   if(one&&(v.phase=='write'||v.phase=='vote')){const w=v.players.find(p=>p.id==W),wr=v.phase=='write';
-    if(gate)return[k+'g'+W,()=>head(quest,`<div class="face">${pic(w.ch)}</div><h2 class="mid">Телефон бере ${esc(w.name)}</h2><p class="mid">${wr?`Вигадай фальшиву відповідь за ${v.secs} с. Інші не підглядають.`:'Знайди правду серед брехні. Свій вибір нікому не кажи.'}</p><button data-a="gate">Це я, ${wr?'вигадую':'обираю'}</button>${v.done.length?'':swap}${END}`,{label})];
-    return wr?[k+'e'+W+rej,()=>head(quest,writer(),{label,clock:1})]:[k+'v'+W,()=>head(quest,`<h3>Де правда?</h3>`+cards(W),{label})]}
+    if(gate)return[k+'g'+W,()=>head(quest,`<div class="face">${pic(w.ch)}</div><h2 class="mid">Телефон бере ${esc(w.name)}</h2><p class="mid">${wr?`Вигадай фальшиву відповідь за ${v.secs} с або напиши правду, якщо знаєш. Інші не підглядають.`:'Знайди правду серед брехні. Свій вибір нікому не кажи.'}</p><button data-a="gate">Це я, ${wr?'вигадую':'обираю'}</button>${v.done.length?'':swap}${END}`,{label})];
+    return wr?[k+'e'+W,()=>head(quest,writer(),{label,clock:1})]:[k+'v'+W,()=>head(quest,`<h3>Де правда?</h3>`+cards(W),{label})]}
   const dots='<div class="dots" id="dots"></div>',did=!v.missing?.includes(me),wait=t=>head(quest,`<h2 class="mid">${t}</h2><p class="mid">Чекаємо на решту.</p>${dots}${swap}`,{label,clock:1});
-  if(v.phase=='write')return did?[k+'w',()=>wait('Брехню прийнято!')]:[k+'e'+rej,()=>head(quest,writer()+dots+swap,{label,clock:1})];
+  if(v.phase=='write')return did?[k+'w',()=>wait(Engine.isTrue(v.qi,myDoc()?.acts?.m?.['a'+v.id]||'')?'Ого, це правда! Тобі 2 бали, але мовчи':'Брехню прийнято!')]:[k+'e',()=>head(quest,writer()+dots+swap,{label,clock:1})];
   if(v.phase=='vote')return did?[k+'w',()=>wait('Вибір зроблено!')]:[k+'v',()=>head(quest,`<h3>Де правда?</h3>`+cards(me),{label,clock:1})];
   if(v.phase=='reveal')return[k,()=>{const o=[...v.opts].sort((a,b)=>(a.t||0)-(b.t||0)||a.got.length-b.got.length),seen=shown==slot;shown=slot;const dl=x=>seen?'animation:none':`animation-delay:${x}s`;
-    return head(quest,o.map((c,i)=>`<div class="card pop ${c.t?'true':''}" style="${dl(i*.9+(c.t?.5:0))}">${c.t?'<b>Правда</b>':''}${esc(c.text)}${c.t?`<small>${esc(v.note)}</small>`:`<small>${c.by.length?'Вигадка:'+c.by.map(tag).join(' '):'Вигадка від гри'}</small>`}<small>${c.got.length?(c.t?'Вгадали: ':'Повірили: ')+c.got.map(tag).join(' '):c.t?'Ніхто не вгадав':'Ніхто не повірив'}</small></div>`).join('')+
+    return head(quest,o.map((c,i)=>`<div class="card pop ${c.t?'true':''}" style="${dl(i*.9+(c.t?.5:0))}">${c.t?'<b>Правда</b>':''}${esc(c.text)}${c.t?`<small>${esc(v.note)}</small>`:`<small>${c.by.length?'Вигадка:'+c.by.map(tag).join(' '):'Вигадка від гри'}</small>`}${c.t&&c.by.length?`<small>Знали одразу: ${c.by.map(tag).join(' ')}</small>`:''}<small>${c.got.length?(c.t?'Вгадали: ':'Повірили: ')+c.got.map(tag).join(' '):c.t?(c.by.length?'Більше ніхто не вгадав':'Ніхто не вгадав'):'Ніхто не повірив'}</small></div>`).join('')+
       `<div class="pop" style="display:grid;gap:10px;${dl(o.length*.9+.9)}"><h3>Рахунок</h3>${board()}<button data-a="next">${v.round+1>=v.total?'Хто переміг?':'Наступне питання'}</button>${one?END:''}</div>`,{label})}];
   const top=Math.max(...v.players.map(p=>p.score)),win=v.players.filter(p=>p.score==top);
   return[k+'f',()=>head(`<h1 class="mid" style="overflow-wrap:anywhere">${win.length>1?'Нічия!':'Перемагає '+esc(win[0].name)+'!'}</h1><div class="dots">${win.map(p=>`<span class="ok">${pic(p.ch).replace('<svg','<svg style="width:96px;height:96px"')}</span>`).join('')}</div>`,board()+`<button data-a="start">Зіграти ще раз</button>${one?'<button class="link" data-a="leave">Вийти</button>':''}`)]}
@@ -193,12 +194,11 @@ function render(){const[k,f]=screen();
     if(el=='ans'){const a=$('#ans');a&&(a.focus(),a.setSelectionRange(9e3,9e3))}else if(!same)scrollTo(0,0);if(picked!=null)mark()}
   const d=$('#dots');if(d)d.innerHTML=V.players.map(p=>`<span class="${V.missing.includes(p.id)?'':'ok'}">${pic(p.ch)}${esc(p.name)}</span>`).join('');tick()}
 function mark(){app.querySelectorAll('.card').forEach((c,j)=>{c.classList.toggle('sel',j==picked);if(!c.disabled)c.setAttribute('aria-pressed',j==picked)});const b=$('#vote');if(b)b.disabled=picked==null}
-function submit(fin){if(!$('#ans'))return;const t=draft.trim().slice(0,80),yes=Engine.isTrue(V.qi,t);
-  if(yes&&!fin){draft='';rej++;render();return}put('a'+V.id,yes?'':t,who())}
+function submit(){if(!$('#ans'))return;put('a'+V.id,draft.trim().slice(0,80),who())}
 function tick(){
   if(!V||V.phase!='write'&&V.phase!='vote')return;const now=Date.now(),ms=dead-now,live=mode=='one'||synced&&now>grace-4000,t=$('#time');
   if(t){const l=Math.ceil(Math.max(0,ms)/1000);t.textContent=l;t.classList.toggle('hot',l<=10)}
-  if(ms<=0&&V.phase=='write'&&live&&$('#ans')){submit(1);return}
+  if(ms<=0&&V.phase=='write'&&live&&$('#ans')){submit();return}
   // На тих, хто вийшов або заснув, не чекаємо: це записує перший, хто вже походив, а з запасом часу будь-хто
   if(mode!='net'||!synced||now<grace||!V.players.some(p=>p.id==me))return;
   const gone=i=>PS.find(p=>p.id==i)?.left,due=V.missing.filter(i=>gone(i)||ms<-5000);if(!due.length)return;
@@ -217,20 +217,20 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dis
   const go={
     names(){stage='names';err='';R={secs:60,total:10};render()},home(){stage='home';err='';R=null;render()},add(){names.push('');key='';render()},del(){names.splice(+i,1);mem.set('names',names);key='';render()},
     one(){const n=names.map(x=>x.trim());if(n.some(x=>!x)||new Set(n.map(x=>x.toLowerCase())).size<n.length){err='Впишіть різні імена для всіх гравців.';render();return}
-      err='';mode='one';wake();PS=n.map((name,j)=>({id:'p'+j,name,joinedAt:j,used:mem.get('used2')||[]}));R={...R,game:null};startGame();saveOne()},
+      err='';mode='one';wake();PS=n.map((name,j)=>({id:'p'+j,name,joinedAt:j,used:mem.get('used3')||[]}));R={...R,game:null};startGame();saveOne()},
     host(){if(saveName())createRoom()},join(){if(saveName())enter(joinCode)},nojoin(){joinCode='';history.replaceState(null,'',location.pathname+location.search);render()},
     code(){const c=$('#code').value.trim().toUpperCase();if(!saveName())return;if(!/^[A-Z]{4}$/.test(c)){err='Код кімнати має чотири латинські літери.';key='';render();return}enter(c)},
     menu(){menu=!menu;render()},reload(){const u=new URL(location.href);u.searchParams.set('v',Math.max(newest(),VERSION));u.searchParams.set('t',Date.now());location.replace(u)},
     copy(){navigator.clipboard?.writeText(link()).then(()=>b.textContent='Скопійовано',()=>b.textContent=link())},leave,
     kick(){change(r=>({out:[...(r.out||[]),i]}))},again(){change(r=>({out:(r.out||[]).filter(x=>x!=me)}))},
-    start(){if(mode=='one')PS.forEach(p=>p.used=mem.get('used2')||[]);b.disabled=true;Promise.resolve(startGame()).finally(()=>b.disabled=false);if(mode=='one')saveOne()},
+    start(){if(mode=='one')PS.forEach(p=>p.used=mem.get('used3')||[]);b.disabled=true;Promise.resolve(startGame()).finally(()=>b.disabled=false);if(mode=='one')saveOne()},
     gate(){gate=false;dead=Date.now()+V.secs*1000;render();$('#ans')?.focus()},swap(){if(V.phase=='write')put('s'+V.id,1,mode=='one'?V.players[0].id:me)},ask(){b.textContent='Точно завершити? Рахунок зникне';b.dataset.a='leave'},
     ans(){if(draft.trim())submit();else{$('#ans').placeholder='Хоч одне слово!';$('#ans').focus()}},
-    sel(){picked=+i;mark()},vote(){if(picked!=null)put('v'+V.id,V.opts[picked].key,who())},next(){put('n'+V.id,1,mode=='one'?V.players[0].id:me)}};go[a]?.()});
+    sel(){picked=+i;mark()},fake(){put('v'+V.id,V.opts.find(o=>o.t).key,who())},vote(){if(picked!=null)put('v'+V.id,V.opts[picked].key,who())},next(){put('n'+V.id,1,mode=='one'?V.players[0].id:me)}};go[a]?.()});
 addEventListener('hashchange',()=>{const m=location.hash.match(/^#([A-Z]{4})$/);if(m&&!mode){joinCode=m[1];render()}});
 
 // ---------- Після перезавантаження повертаємося в ту саму кімнату
-const one=mem.get('one2'),back=mem.get('room');
+const one=mem.get('one3'),back=mem.get('room');
 if(NET)Net.lib('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js').then(()=>mode&&render()).catch(()=>{});
 if(NET&&back&&(!joinCode||joinCode==back)){joinCode=back;enter(back,true)}
 else if(one&&!joinCode){mode='one';({R,PS}=one);update()}
